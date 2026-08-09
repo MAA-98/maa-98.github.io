@@ -55,9 +55,11 @@ $$
 
 such finite sequences of composable morphisms we call a *path*.
 
-### Global elements
+## Global elements
 
-When we want to consider an element of an object, while keeping a categorical viewpoint, a global element is a a morphism from a special *unit object* $1$ to its type. Hence applying the previous path to a PDF file is: 
+When we want to consider an element of an object, while keeping a categorical viewpoint, a global element is a a morphism from a specially chosen *unit type* $1$ to its type. 
+
+Hence applying the previous path to a PDF file is: 
 
 $$
 \operatorname{select}
@@ -66,7 +68,7 @@ $$
   \colon \mathbf{1} \to \mathsf{Text}.
 $$
 
-### Multiple Arguments
+## Multiple Arguments
 
 If the operator has more than one input, let's say an LLM-style transformation that takes a $\mathsf{Prompt}$ and $\mathsf{Pdf}$ to return $\mathsf{Text}$. One way to model this is with currying, but I will apply this to TypeScript which doesn't have an ergonomic way to do unordered applications of curried functions[^2], so instead we'll model more closely to TypeScript semantics by having a single input object which has labelled data types:
 
@@ -74,28 +76,27 @@ $$
 \operatorname{llm} \colon \mathsf{LLMInput} \to \mathsf{Text}
 $$
 
-where the labels are the names of the projections
+where we use the labels for the names of the projections
 
 $$
-\operatorname{prompt} \colon \mathsf{LLMInput} \to \mathsf{String}
+\operatorname{prompt} \colon \mathsf{LLMInput} \to \mathsf{Text}
 \qquad
 \operatorname{document} \colon \mathsf{LLMInput} \to \mathsf{Pdf}
 $$
 
-with the possibility to make this more detailed by having a full $\mathsf{String}$ object.
+This is somewhat unsatisfactory on its own, since there's no constructor given global elements $\mathbf{1} \to \mathsf{Text}$ and $\mathbf{1} \to \mathsf{Pdf}$. To talk about such constructors we'll construct a higher category.
 
-### TypeScript Types
+## Higher Category
 
-A morphism between two types can be made as:
+So far we have a (finite) set of morphisms, and their input and output objects which we model as some labelled set of primitive objects and their projections.
 
-```ts
-export type Morphism<A, B> = (input: A) => B
-```
+Sets are themselves a category, with the traditional mathematical functions betweeen them being their morphisms. If we call the 'base' category we just defined $\mathcal C$, then we consider the category of sets of morphisms referred to as "hom-sets".
 
-If we want to include asynchronous transformations, then:
-```
-export type AsyncMorphism<A, B> = (input: A) => Promise<B>
-```
+The set of morphisms between two objects $A$ and $B$ are written as $\mathbf{Hom}(A, B)$.
+
+Every global element of object $A$ is an element of the object $\mathbf{Hom}(\mathbf{1}, A)$, which we shorthand as $\Gamma (A)$.
+
+
 
 ## Footnotes
 [^1]: Intensional: without reference to its internals.
