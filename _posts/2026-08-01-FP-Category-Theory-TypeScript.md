@@ -65,6 +65,10 @@ An isomorphism is a morphism $f$ with a two-sided inverse, sometimes denoted $f^
 
 Two objects are isomorphic if there is an isomorphism between them, denoted $A\cong B$. 
 
+
+
+
+
 When we want to consider an element of an object, while keeping a categorical viewpoint, a global element is a morphism from a specially chosen *unit type* $1$ to its type.[^2] 
 
 Hence applying the previous path to a PDF file is:

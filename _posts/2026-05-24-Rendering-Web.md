@@ -1,25 +1,30 @@
 ---
 layout: post
-title: "UI: Web Rendering: HTML → Render Tree"
+title: "Rendering the Web"
 date: 2026-05-24
 math: false
 ---
 
-# UI: Web Rendering: HTML → Render Tree
+# Rendering the Web
 
 ## HTML
 
-HTML (HyperText Markup Language) "defines the meaning and structure of web content."[^1] So rather than just including the text content, or including also the styling, it includes the content and the *meaning* of what the element should be understood as. For example, it will designate something as a button, rather than a box, or as a heading rather than a large text.
+HTML (HyperText Markup Language) "defines the meaning and structure of web content."[^1] So rather than just including the text content, or also the styling, it includes the content and the *meaning* of what the element should be understood as. For example, it will designate something as a button, rather than a box, or as a heading rather than a large text.
 
-The hypertext means some of the text can be links to other web pages or else, which is the main interactivity of the web. 
+"Hypertext" means some of the text can be links to other web pages or else, which is the main interactivity of the web. 
 
-HTML "elements" are created using "tags" which are opened by `<` and closed by `>`. HTML also includes texts and comments and an HTML document is rendered into a DOM tree structure, which has nodes of those three types: element, text, comment. Element tags (and nodes) can also have attributes which are included properties. 
+An HTML document is rendered into a DOM tree structure, made up of nodes of three types:
+- text
+- comment
+- element
 
-Here is the full list of [tags][mdn-tags] and [attributes][mdn-attributes].
+Elements are created using "tags" of the form `<...>`.
+
+Element nodes/tags can include attributes. Here is the full list of [tags][mdn-tags] and [attributes][mdn-attributes].
 
 ## HTML DOM
 
-The HTML DOM tree is a tree structure with element nodes (coming from HTML elements), text nodes, comment nodes, and the document node which is the root. "The DOM" is an [API][mdn-html-dom] that represents and interacts with the DOM tree representation.
+The HTML DOM tree is a tree structure made up of nodes: the three types and the document node which is the root. "The DOM" is an [API][mdn-html-dom] that represents and interacts with the DOM tree representation.
 
 Here is a practical example:
 
