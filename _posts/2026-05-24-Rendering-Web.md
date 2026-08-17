@@ -105,7 +105,7 @@ The layers in the application of React to rendering the web are approximately:
   Components and state
             │
             ▼
-React element descriptions
+    React element tree
             │
             ▼
     React reconciliation
@@ -139,7 +139,19 @@ An element that can be handled by the renderer, like `react-dom`, without having
 When React starts it will recursively evaluate the components into a tree of host elements. 
 The renderer then creates the DOM. 
 
-### Hooks
+### Hooks 
+
+So far, React creates a DOM but does not change it. 
+There are special *hooks* that can be defined at the top level of components, which hold current states and their setters.
+
+When a state setter is called, work is queued to update the internal state and React's element tree if needed.
+Any changes to the React element tree, and therefore the DOM, are indirect through these hooks that queue work, not by setting values directly.
+
+State is preserved according to the component's identity in the React element tree; if the element dispears from the element tree, then previous state will be lost. 
+Identity can also be refreshed by changing the `key` attribute in the JSX tag.
+
+#### useState
+
 
 
 
