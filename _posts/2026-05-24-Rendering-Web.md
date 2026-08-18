@@ -102,19 +102,19 @@ Notable libraries for manipulating the webpage into interactive apps include jQu
 
 The layers in the application of React to rendering the web are approximately:
 ```
-  Components and state
-            │
-            ▼
-    React element tree
-            │
-            ▼
+    Components and state
+             │
+             ▼
+     React element tree
+             │
+             ▼
     React reconciliation
-            │
-            ▼
-    renderer react-dom
-            │
-            ▼
-        HTML DOM
+             │
+             ▼
+renderer library, e.g. react-dom
+             │
+             ▼
+         HTML DOM
 ```
 
 The CSSOM is built independently and the DOM just resolves HTML elements with existing styles.
@@ -132,28 +132,75 @@ const root = createRoot(rootElement);
 
 root.render(<App />);
 ```
-where App is a component. 
+where `App` is a component. 
 Note that a component wrapped in tags, like `<App />`, is itself an element. 
 An element that can be handled by the renderer, like `react-dom`, without having to call components is a *host element*. 
 
-When React starts it will recursively evaluate the components into a tree of host elements. 
-The renderer then creates the DOM. 
+When React starts it will recursively evaluate the components into a tree of host elements, called the **React element tree**.
+That's called **rendering** in this context.
+
+So reconciliation (comparing it to the previous tree), and based on the differences commit changes to the DOM through a renderer library is below **rendering the element tree**.
 
 ### Hooks 
 
 So far, React creates a DOM but does not change it. 
 There are special *hooks* that can be defined at the top level of components, which hold current states and their setters.
 
-When a state setter is called, work is queued to update the internal state and React's element tree if needed.
+When a state setter is called, work is queued to update the internal states, a snapshot of state and props is taken sometime after doing the work to update the state. 
+The snapshot is used to render a new tree.
 Any changes to the React element tree, and therefore the DOM, are indirect through these hooks that queue work, not by setting values directly.
 
-State is preserved according to the component's identity in the React element tree; if the element dispears from the element tree, then previous state will be lost. 
+State is preserved according to the component's identity in the React element tree; if the element disappears from the element tree (called unmounting), then previous state will be lost. 
 Identity can also be refreshed by changing the `key` attribute in the JSX tag.
+
+State changes are registered through `Object.is`, and therefore to make sure a new state is registered you should set it with a brand new object.
 
 #### useState
 
+The most common hook, creates a state persistent with the component identity. 
+Even if new inputs are given to a component in a render, the state is not refreshed when the component is called again to be expanded,
+
+#### useEffect
 
 
+
+#### useReducer
+
+A useful but underappreciated hook, for when building component states with interconnected logic, `useReducer` helps to organize the logic through the reducer that takes an old state and event, and outputs a new state. 
+This is a pure function, that encodes state transitions.
+
+Note that to make combinations of states impossible, it's best to combine them into union types, to make those combinations impossible to express. 
+
+#### useCallback
+
+If you define a function in a component, it will be remade each render, so its identity changes.
+If the function is an input to a child component, then that component will be rendered again, even if everything else is the same.
+
+To stop this `useCallback` is a hook that caches the function between renders, as long as it's dependencies do not change identity.
+Dependencies are explicitly listed for this purpose:
+
+```tsx
+const handleClick = useCallback(() => {
+  console.log(count);
+}, [count]);
+```
+
+will only rerender children with `handleClick` as a prop when `count` changes, not on every render. For example:
+```tsx
+function Parent() {
+  const [count, setCount] = useState<integer>(0)
+  const handleClick = useCallback(() => {
+    console.log(count);
+  }, [count]);
+
+  return <Child 
+    count={count}
+    setCount={setCount}
+    onClick={handleClick} 
+  />;
+}
+```
+would only rerender if `count` changes, instead of on every render.
 
 [^1]: [MDN HTML](https://github.com/mdn/content/blob/82eeb8918aee4fe017a6ef1cb286bfd0a8a0ff43/files/en-us/web/html/index.md)
 
