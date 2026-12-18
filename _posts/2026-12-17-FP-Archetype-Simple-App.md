@@ -36,9 +36,8 @@ each other.
 
 ## Actions
 
-We'll define an action as a transition of a state from one value to another.
-We can therefore model a state and its actions as a function, sometimes 
-called a *reducer*:
+A transition of a state from one value to another is determined by an *action*.
+We can therefore model transitions as a function, sometimes called a *reducer*:
 
 $$
 \mathrm{R} \colon S \times A \to S.
@@ -49,7 +48,7 @@ character in a game while in the start menu. Rather than returning the same
 state value, we'll model invalid actions explicitly with a `Maybe`.
 
 This makes a distinction between valid actions not changing state by 
-happenstance and an action being always invalid for the state.
+happenstance and an action being always invalid for that state value.
 
 Therefore, using angle brackets to denote operations on sets:
 
@@ -61,10 +60,7 @@ R &\colon S \times A \to \operatorname{Maybe}\langle S \rangle.
 \end{aligned}
 $$
 
-Note $\{\mathrm{Nothing}\}$ is a set with a single element, not an empty set. 
-
-The distinction between an action not being valid and not changing state can 
-make later analysis easier.
+Note $\{\mathrm{Nothing}\}$ is a set with a single element, not an empty set.
 
 ### Code Examples
 
