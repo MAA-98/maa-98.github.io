@@ -170,7 +170,7 @@ PureScript has a dedicated `Maybe` type constructor, with data constructors
 `Just` and `Nothing`. A `fromMaybe` helper is also used, that only returns the 
 new value if it is not `Nothing`. 
 
-```haskell
+```purescript
 module Main where
 
 import Prelude
@@ -223,10 +223,39 @@ main = do
   log ("After Another Decrement: " <> show state3.count)
 ```
 
-## Effects and Purity
+## Purity
 
-The reducers defined above are *pure relative to state*, meaning that calling
-the reducer to get a result does not affect the state itself. Except in the 
-OOP example, the effect on the state is isolated to an `apply` function. 
+Calling the reducer to get the result does not affect the state itself, the 
+state change is isolated to an `apply` function. This isolation allows for 
+better control and cleaner logic. The reducer function is called *pure*, 
+because it always returns the same output for the same input, and it has no 
+effect on any other parts of the software; it is a *pure computation*.
 
-WIP
+This allows for various optimizations, such as memoization, where a triple 
+`(input, function, output)` can be safely cached and reused. Also for logging, 
+it allows the ability to only save the initial state and sequence of actions
+to be able to replay the whole run of state transitions, a substantial 
+perk.
+
+## Effects
+
+Eventually as state progresses we want something to happen; an *effect* to be 
+executed triggered. We model this as being triggered by a transition. 
+We attach *effects* to be executed to full transitions because this is less 
+restrictive than having a state listener emit *effects*. Such a listener 
+does not know the *full event* since they don't know the action that took 
+place, they only know the state transition. Hence, adding the effect to also be 
+emitted by the reducer, ensures more information can be modelled within the 
+pure and easily testable function.
+
+$$
+R \colon S \times A \to \operatorname{Maybe}\langle S \rangle \times E^*.
+$$
+
+where * is the [Kleene star operator](https://en.wikipedia.org/w/index.php?title=Kleene_star&oldid=1386877058), so we can commit any finite number of 
+sequential events. Also note that we allow invalid state transitions to still 
+be able to emit effects, for example if you wanted to report an error or quit.
+
+## Runtime
+
+
