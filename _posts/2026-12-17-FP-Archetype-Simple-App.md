@@ -60,7 +60,7 @@ R &\colon S \times A \to \operatorname{Maybe}\langle S \rangle.
 \end{aligned}
 $$
 
-Note $\{\mathrm{Nothing}\}$ is a set with a single element, not an empty set.
+Note $\{ \mathrm{Nothing} \}$ is a set with a single element, not an empty set.
 
 ### Code Examples
 
@@ -229,7 +229,7 @@ Calling the reducer to get the result does not affect the state itself, the
 state change is isolated to an `apply` function. This isolation allows for 
 better control and cleaner logic. The reducer function is called *pure*, 
 because it always returns the same output for the same input, and it has no 
-effect on any other parts of the software; it is a *pure computation*.
+effect on any other parts of the software; it is a [*pure computation*](https://en.wikipedia.org/w/index.php?title=Pure_function&oldid=1385842487).
 
 This allows for various optimizations, such as memoization, where a triple 
 `(input, function, output)` can be safely cached and reused. Also for logging, 
@@ -240,7 +240,7 @@ perk.
 ## Effects
 
 Eventually as state progresses we want something to happen; an *effect* to be 
-executed triggered. We model this as being triggered by a transition. 
+executed. We model this as being triggered by a transition. 
 We attach *effects* to be executed to full transitions because this is less 
 restrictive than having a state listener emit *effects*. Such a listener 
 does not know the *full event* since they don't know the action that took 
