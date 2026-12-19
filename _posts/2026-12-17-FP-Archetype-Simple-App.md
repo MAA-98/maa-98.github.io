@@ -27,11 +27,11 @@ We define a *simple app model* as one with a single state.
 Not every software is fit for state to be a significant part of its model. For 
 example, some software is better considered as a data pipeline, but apps often 
 end up having state determining what inputs do and what outputs, such as UI, 
-are made. Therefore controlling how it is changed and observed becomes more 
+are made. Therefore, controlling how it is changed and observed becomes more 
 significant as the app gets more complicated.
 
 We consider here one authoritative state, where things start getting 
-interesting but before we have multiple distributed states interacting with 
+interesting, but before we have multiple distributed states interacting with 
 each other.
 
 ## Actions
@@ -60,7 +60,7 @@ R &\colon S \times A \to \operatorname{Maybe}\langle S \rangle.
 \end{aligned}
 $$
 
-Note $\{ \mathrm{Nothing} \}$ is a set with a single element, not an empty set.
+Note $$\{ \mathrm{Nothing} \}$$ is a set with a single element, not an empty set.
 
 ### Code Examples
 
@@ -170,7 +170,7 @@ PureScript has a dedicated `Maybe` type constructor, with data constructors
 `Just` and `Nothing`. A `fromMaybe` helper is also used, that only returns the 
 new value if it is not `Nothing`. 
 
-```purescript
+```haskell
 module Main where
 
 import Prelude
