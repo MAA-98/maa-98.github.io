@@ -1,6 +1,6 @@
 ---
 layout: post
-title: "The Archetype of a Simple App Architecture"
+title: "The Archetype of a Simple App"
 date: 2026-12-17
 math: true
 ---
@@ -11,7 +11,8 @@ This article is an exposition of how apps with a single authoritative state can
 be modelled, and how that model can be implemented in TypeScript or PureScript
 without dependencies.
 
-*This is meant as a motivating article for Redux-style architecture.*
+*This is meant as a motivating article for Redux-style architectures and 
+functional languages.*
 
 ### Definitions
 
@@ -27,8 +28,8 @@ We define a *simple app model* as one with a single state.
 Not every software is fit for state to be a significant part of its model. For 
 example, some software is better considered as a data pipeline, but apps often 
 end up having state determining what inputs do and what outputs, such as UI, 
-are made. Therefore, controlling how it is changed and observed becomes more 
-significant as the app gets more complicated.
+are made. Therefore, controlling how state is changed and observed becomes more 
+significant as an app gets more complicated.
 
 We consider here one authoritative state, where things start getting 
 interesting, but before we have multiple distributed states interacting with 
@@ -108,16 +109,16 @@ type Maybe<State> =
   | { just: State }
   | { nothing: null }
 
-type CounterAction = 
-  | { counterActionType: 'increment' }
-  | { counterActionType: 'decrement' }
-  | { counterActionType: 'reset' }
-  
-type Reducer<State, Action> = 
+type Reducer<State, Action> =
   (state: State, action: Action) => Maybe<State>
 
+type CounterAction = 
+  | { type: 'increment' }
+  | { type: 'decrement' }
+  | { type: 'reset' } 
+
 const counterReducer: Reducer<number, CounterAction> = (state, action) => {
-  switch (action.counterActionType) {
+  switch (action.type) {
     case 'increment':
       return { just: state + 1 }
     
@@ -151,13 +152,13 @@ const counterStore = (() => {
 
 console.log('Initial:', counterStore.getState())
 
-counterStore.apply({ counterActionType: 'increment' })
+counterStore.apply({ type: 'increment' })
 console.log('After Increment:', counterStore.getState())
 
-counterStore.apply({ counterActionType: 'decrement' })
+counterStore.apply({ type: 'decrement' })
 console.log('After Decrement:', counterStore.getState())
 
-counterStore.apply({ counterActionType: 'decrement' })
+counterStore.apply({ type: 'decrement' })
 console.log('After Another Decrement:', counterStore.getState())
 ```
 
@@ -170,7 +171,7 @@ PureScript has a dedicated `Maybe` type constructor, with data constructors
 `Just` and `Nothing`. A `fromMaybe` helper is also used, that only returns the 
 new value if it is not `Nothing`. 
 
-```haskell
+```purescript
 module Main where
 
 import Prelude
@@ -178,6 +179,7 @@ import Prelude
 import Data.Maybe (Maybe(..), fromMaybe)
 import Effect (Effect)
 import Effect.Console (log)
+import Effect.Ref as Ref
 
 type CounterState =
   { count :: Int
@@ -206,24 +208,43 @@ reducer state action =
     Reset ->
       Just initialState
 
-apply :: CounterState -> Action -> CounterState
-apply state action =
-  fromMaybe state (reducer state action)
+makeCounterStore :: Effect CounterStore
+makeCounterStore = do
+  stateRef <- Ref.new initialState
+
+  pure
+    { getState: Ref.read stateRef
+    , apply: \action -> do
+        state <- Ref.read stateRef
+        case reducer state action of
+          Just newState -> Ref.write newState stateRef
+          Nothing -> pure unit
+    }
 
 main :: Effect Unit
 main = do
-  let state0 = initialState
-  let state1 = apply state0 Increment
-  let state2 = apply state1 Decrement
-  let state3 = apply state2 Decrement
+  store <- makeCounterStore
 
+  state0 <- store.getState
   log ("Initial: " <> show state0.count)
+
+  store.apply Increment
+  state1 <- store.getState
   log ("After Increment: " <> show state1.count)
+
+  store.apply Decrement
+  state2 <- store.getState
   log ("After Decrement: " <> show state2.count)
+
+  store.apply Decrement
+  state3 <- store.getState
   log ("After Another Decrement: " <> show state3.count)
 ```
 
-## Purity
+As shown, a 'store' is a mechanism the can provide the current state and can 
+apply actions to it.
+
+# Purity
 
 Calling the reducer to get the result does not affect the state itself, the 
 state change is isolated to an `apply` function. This isolation allows for 
@@ -232,10 +253,18 @@ because it always returns the same output for the same input, and it has no
 effect on any other parts of the software; it is a [*pure computation*](https://en.wikipedia.org/w/index.php?title=Pure_function&oldid=1385842487).
 
 This allows for various optimizations, such as memoization, where a triple 
-`(input, function, output)` can be safely cached and reused. Also for logging, 
-it allows the ability to only save the initial state and sequence of actions
-to be able to replay the whole run of state transitions, a substantial 
-perk.
+`(input, function, output)` can be safely cached and the output reused. Also 
+for logging, it allows the ability to only save the initial state and sequence 
+of actions to be able to replay the whole run of state transitions, a 
+substantial perk.
+
+In PureScript, pure computations are the norm and blocks of code that have 
+effects start with the `do` keyword and functions with them have some `Effect 
+<type>` return type. Meaning it has an effect and returns `type` value.
+
+TypeScript does not have such a notion, although there is interest in 
+`ESLint` plugins that could check if parts of code are pure, like `ts-pure` and 
+`eslint-plugin-functional`. These are still inadequate for assurance.
 
 ## Effects
 
