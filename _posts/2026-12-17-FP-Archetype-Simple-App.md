@@ -270,8 +270,8 @@ TypeScript does not have such a notion, although there is interest in
 
 Eventually as state progresses we want something to happen; an *effect* to be 
 executed. We model this as being triggered by a transition. 
-We attach *effects* to be executed to full transitions because this is less 
-restrictive than having a state listener emit *effects*. Such a listener 
+We attach effects to be executed to transitions because this is less 
+restrictive than having a state listener emit effects. Such a listener 
 does not know the *full event* since they don't know the action that took 
 place, they only know the state transition. Hence, adding the effect to also be 
 emitted by the reducer, ensures more information can be modelled within the 
@@ -285,6 +285,8 @@ where * is the [Kleene star operator](https://en.wikipedia.org/w/index.php?title
 sequential events. Also note that we allow invalid state transitions to still 
 be able to emit effects, for example if you wanted to report an error or quit.
 
+An effect will eventually need to be interpreted from the data to the actual 
+operation, and this is very similar to the design of a compiler or interpreter. 
+In fact, we may consider to be implementing a DSL with actions the tokens.
+
 ## Runtime
-
-
