@@ -259,8 +259,8 @@ of actions to be able to replay the whole run of state transitions, a
 substantial perk.
 
 In PureScript, pure computations are the norm and blocks of code that have 
-effects start with the `do` keyword and functions with them have some `Effect 
-<type>` return type. Meaning it has an effect and returns `type` value.
+effects start with the `do` keyword and functions with them have some 
+`Effect <type>` return type. Meaning it has an effect and returns `type` value.
 
 TypeScript does not have such a notion, although there is interest in 
 `ESLint` plugins that could check if parts of code are pure, like `ts-pure` and 
