@@ -171,7 +171,7 @@ PureScript has a dedicated `Maybe` type constructor, with data constructors
 `Just` and `Nothing`. A `fromMaybe` helper is also used, that only returns the 
 new value if it is not `Nothing`. 
 
-```purescript
+```haskell
 module Main where
 
 import Prelude
