@@ -182,8 +182,7 @@ reducer.
 #### PureScript
 
 PureScript has a dedicated `Maybe` type constructor, with data constructors 
-`Just` and `Nothing`. A `fromMaybe` helper is also used, that only returns the 
-new value if it is not `Nothing`. 
+`Just` and `Nothing`.
 
 ```purescript
 module Main where
@@ -301,23 +300,23 @@ doable.
 
 ## Effects
 
-Eventually as state progresses we want something to happen; an *effect* to be 
-executed. We model this as being triggered by a transition. 
-We attach effects to be executed to transitions because this is less 
-restrictive than having a state listener emit effects. Such a listener 
-does not know the *full event* since they don't know the action that took 
-place, they only know the state transition. Hence, adding the effect to also be 
-emitted by the reducer, ensures more information can be modelled within the 
-pure and easily testable function:
+Eventually, as state progresses, we want something to happen; an *effect* to be 
+executed. We model this by having the reducer return descriptions of effects,
+this is less restrictive than having a state listener emit effects. Such a 
+listener does not know the *full event* since they don't know the action that 
+took place, they only know the state transition. Hence, adding the effect to 
+also be emitted by the reducer, ensures more information can be modeled within 
+the pure and easily testable function:
 
 $$
 R \colon S \times A \to \operatorname{Maybe}\langle S \rangle \times E^*.
 $$
 
-where * is the [Kleene star operator](https://en.wikipedia.org/w/index.php?title=Kleene_star&oldid=1386877058), so we can commit any finite number of 
-sequential events. Also note that we allow invalid state transitions to still 
-be able to emit effects, for example if you wanted to report an error, log, 
-quit, etc.
+where * is the [Kleene star 
+operator](https://en.wikipedia.org/w/index.php?title=Kleene_star&oldid=1386877058)
+, so we can commit any finite sequence of sequential events. Also note that we 
+allow invalid state transitions to still be able to emit effects, for example if
+you wanted to log, quit, etc.
 
 The reducer type may then be implemented as:
 
@@ -325,24 +324,25 @@ The reducer type may then be implemented as:
 type Reducer<State, Action, Effect> =
   (state: State, action: Action) => {
     readonly value: Maybe<State>
-    readonly effect: readonly Effect[]
+    readonly effects: readonly Effect[]
   }
 ```
 
-The effects will eventually need to be interpreted from the values to the 
-actual operation, where semantics are specified. This is very similar to 
-the design of a compiler or interpreter. In fact, we may consider to be 
-implementing a DSL of actions.
+The reducer remains pure: it describes effects but does not execute them. The 
+effects will eventually need to be interpreted from the values to the actual 
+operation.
+
+Also note, you don't have to define the reducer as one long complicated function
+that models every state transition. You can build it up, separate concerns, 
+etc., often being able to use tricks with less worry since it's just a pure 
+function.
 
 ## Runtime
 
 Okay, so we have this pure core, and now we need to implement its interaction 
-with the messy world outside; the inputs and outputs are controlled through a 
-*runtime*.
-
-To design a general runtime adequate for many uses, we'll need to support strong
-guarantees in the core functionality, and optimized interactions added on as 
-needed.
+with the messy world outside through a *runtime*. To design a general runtime 
+adequate for many uses, we'll need to support strong guarantees in the core 
+functionality, and optimized interactions added on as needed.
 
 ### Actions
 
@@ -350,153 +350,214 @@ If we have a 'recipe' of actions to be taken, i.e. a function using the state,
 it's most often assumed that the actions are taken in sequence with no 
 interleaved actions from other sources, i.e. actions are synchronous. So the
 runtime exposing the apply function, with some more descriptive name like 
-`syncDispatch` is fine and good.
+`syncDispatch` is fine.
 
 ### Listeners
 
-We often require notifying when state changes to other components, for example 
-for UI. We should keep the ordering of state changes, so the latest change is 
+We often require notifying state changes to other components, for example for 
+UI. We should keep the ordering of state changes, so the latest change is 
 always the last received and hence we make signaling to the subscribed listeners 
 synchronous. Also, some components expect a synchronous state subscription on 
 and an immutable snapshot, for example React's `useSyncExternalStore`.
-
-Likewise for logging the incoming actions, we may want a listener to on every 
-`apply` call rather than on every change of state. Remembering that the reducer 
-is pure, this log would provide full replayability.
 
 When attaching subscribers, we should aim for *liveness*: a listener should not 
 block the next one and notifying the listeners should yield control back to the 
 caller quickly. We can't enforce this in a general case, but we can protect 
 from one case, *reentrancy*: attempting to dispatch an action while notifying 
-listeners, i.e. within one of the listener callbacks, can be blocked.
+listeners, i.e. within one of the listener callbacks.
 
-Not yet adding effect, but continuing from the last TypeScript example, and 
-assuming the reducer returns new object when state value changes:
+### Effect execution
+
+Effects may have meaningful order, so the runtime hands each ordered batch to 
+an enqueueEffects function synchronously. The runtime does not prescribe how 
+those effects are executed: an application can choose an execution strategy 
+appropriate to its needs. The supplied function should return quickly and is 
+responsible for execution order, failure handling, and durability.
+
+### Code Examples
+
+#### TypeScript
+
+Assuming the reducer returns new object when state value changes:
 
 ```typescript
+type Maybe<T> =
+  | { readonly just: T }
+  | { readonly nothing: null }
+
+type Reducer<State, Action, Effect> =
+  (state: State, action: Action) => {
+    readonly value: Maybe<State>
+    readonly effects: readonly Effect[]
+  }
+
+type LogAction<Action> = {
+  readonly type: 'logAction'
+  readonly action: Action
+}
+
+/**
+ * Add a logging effect for every action, including rejected actions,
+ * without changing the reducer's state result.
+ */
+const withActionLog = <State, Action, Effect>(
+  reducer: Reducer<State, Action, Effect>,
+): Reducer<State, Action, Effect | LogAction<Action>> =>
+  (state, action) => {
+    const result = reducer(state, action)
+
+    return {
+      value: result.value,
+      effects: [
+        { type: 'logAction', action },
+        ...result.effects,
+      ],
+    }
+  }
+
+type ApplyResult = 'accepted' | 'rejected'
+
+type Store<State, Action, Effect> = {
+  readonly getState: () => State
+  readonly apply: (action: Action) => {
+    readonly result: ApplyResult
+    readonly effects: readonly Effect[]
+  }
+}
+
+/**
+ * The store owns the current state. Applying an action updates that state
+ * when the reducer accepts it, and returns any effects in either case.
+ */
+const createStore = <State, Action, Effect>(
+  initialState: State,
+  reducer: Reducer<State, Action, Effect>,
+): Store<State, Action, Effect> => {
+  let state = initialState
+
+  return {
+    getState: () => state,
+
+    apply: (action) => {
+      const output = reducer(state, action)
+
+      if ('nothing' in output.value) {
+        return {
+          result: 'rejected',
+          effects: output.effects,
+        }
+      }
+
+      state = output.value.just
+
+      return {
+        result: 'accepted',
+        effects: output.effects,
+      }
+    },
+  }
+}
+
 type Result<T, E> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly error: E }
 
 type DispatchError = {
-  readonly type: 'notifyingListeners'
+  readonly type: 'dispatchInProgress'
 }
 
 type Runtime<State, Action> = {
   readonly getState: () => State
   readonly subscribeSyncStateChange: (listener: () => void) => () => void
-  readonly subscribeSyncDispatch: (
-    listener: (action: Action) => void,
-  ) => () => void
   readonly syncDispatch: (action: Action) => Result<ApplyResult, DispatchError>
 }
 
 /**
- * Callers should dispatch through the runtime rather than use the wrapped store 
- * directly, or notifications can be bypassed.
- * 
- * For object-valued state, the store must treat snapshots as immutable. A 
- * changed state must have a new reference; an unchanged state should retain its
- * reference. The runtime uses Object.is to decide whether to notify state 
- * listeners.
+ * Dispatch through the runtime rather than the wrapped store directly, or
+ * notifications and effect execution can be bypassed.
+ *
+ * State snapshots, actions, and effects must be treated as immutable. For
+ * object-valued state, a changed state must have a new reference; an unchanged
+ * state should retain its reference. Object.is determines notification.
+ *
+ * `enqueueEffects` receives each batch synchronously and is responsible for 
+ * ordering, execution, and failure handling.
  */
-const createRuntime = <State, Action>(
-  store: Store<State, Action>,
-  onListenerError: (error: unknown) => void,
+const createRuntime = <State, Action, Effect>(
+  store: Store<State, Action, Effect>,
+  enqueueEffects: (effects: readonly Effect[]) => void,
+  onError: (error: unknown) => void,
 ): Runtime<State, Action> => {
-  const stateSubscriptions = new Set<{ readonly listener: () => void }>()
-  const actionSubscriptions = 
-    new Set<{ readonly listener: (action: Action) => void }>()
-  let notifying = false
-
-  const getState = store.getState
-
+  const subscriptions = new Set<{ readonly listener: () => void }>()
+  let dispatching = false
+  
   const subscribeSyncStateChange = (listener: () => void): (() => void) => {
     const subscription = { listener }
-    stateSubscriptions.add(subscription)
+    subscriptions.add(subscription)
 
     return () => {
-      stateSubscriptions.delete(subscription)
+      subscriptions.delete(subscription)
     }
   }
   
-  /**
-   * The action listener observes actions that reach the store, including 
-   * reducer-rejected actions, but not dispatches blocked during notification.
-   */
-  const subscribeSyncDispatch = (
-    listener: (action: Action) => void,
-  ): (() => void) => {
-    const subscription = { listener }
-    actionSubscriptions.add(subscription)
-    
-    return () => {
-      actionSubscriptions.delete(subscription)
-    }
-  }
-  
-  const notify = <T,>(
-    subscriptions: Set<T>,
-    invoke: (subscription: T) => void,
-  ): void => {
-    notifying = true
-    
+  const reportError = (error: unknown): void => {
     try {
-      // New subscriptions wait until the next notification.
-      for (const subscription of [...subscriptions]) {
-        if (!subscriptions.has(subscription)) {
-          continue
-        }
-        
-        try {
-          invoke(subscription)
-        } catch (error: unknown) {
-          try {
-            onListenerError(error)
-          } catch {
-            // A reporting failure must not interrupt notification.
-          }
-        }
+      onError(error)
+    } catch {
+      // A reporting failure must not interrupt the runtime.
+    }
+  }
+  
+  const notifyStateChange = (): void => {
+    // New subscriptions wait until the next notification.
+    for (const subscription of [...subscriptions]) {
+      if (!subscriptions.has(subscription)) {
+        continue
       }
-    } finally {
-      notifying = false
+      
+      try {
+        subscription.listener()
+      } catch (error: unknown) {
+        reportError(error)
+      }
     }
   }
 
   const syncDispatch = (action: Action): Result<ApplyResult, DispatchError> => {
-    if (notifying) {
+    if (dispatching) {
       return {
         ok: false,
         error: {
-          type: 'notifyingListeners',
+          type: 'dispatchInProgress',
         },
       }
     }
     
-    // Observe every dispatch that reaches the store, including rejections.
-    notify(actionSubscriptions, (subscription) => {
-      subscription.listener(action)
-    })
-
-    const previousState = store.getState()
-
-    if (!store.apply(action)) {
-      return { ok: true, value: false }
+    dispatching = true
+    try {
+      const previousState = store.getState()
+      const output = store.apply(action)
+      
+      // Rejected actions can produce effects too.
+      try {
+        enqueueEffects(output.effects)
+      } catch (error: unknown) {
+        reportError(error)
+      }
+      
+      if (!Object.is(previousState, store.getState())) {
+        notifyStateChange()
+      }
+      
+      return {ok: true, value: output.result}
+    } finally {
+      dispatching = false
     }
-    
-    if (!Object.is(previousState, store.getState())) {
-      notify(stateSubscriptions, (subscription) => {
-        subscription.listener()
-      })
-    }
-    
-    return { ok: true, value: true }
   }
   
   return {
-    getState,
+    getState: () => store.getState(),
     subscribeSyncStateChange,
-    subscribeSyncDispatch,
     syncDispatch,
   }
 }
