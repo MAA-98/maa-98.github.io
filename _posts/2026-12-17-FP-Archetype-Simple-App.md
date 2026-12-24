@@ -184,7 +184,7 @@ reducer.
 PureScript has a dedicated `Maybe` type constructor, with data constructors 
 `Just` and `Nothing`.
 
-```purescript
+```haskell
 module Main where
 
 import Prelude
