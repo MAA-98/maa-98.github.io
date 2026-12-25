@@ -288,9 +288,10 @@ for logging, it allows the ability to only save the initial state and sequence
 of actions to be able to replay the whole run of state transitions, a 
 substantial perk.
 
-In PureScript, pure computations are the norm and blocks of code that have 
-effects start with the `do` keyword and functions with them have some 
-`Effect <type>` return type. Meaning it has an effect and returns `type` value.
+In PureScript, pure computations are the default. An `Effect a` value describes 
+a computation that may perform effects and results in a value of type `a`. For 
+example, the store’s getState has type Effect CounterState because it reads a 
+mutable reference.
 
 TypeScript does not have such a notion, although there is interest in 
 `ESLint` plugins that could check if parts of code are pure, like `ts-pure` and 
@@ -361,10 +362,10 @@ synchronous. Also, some components expect a synchronous state subscription on
 and an immutable snapshot, for example React's `useSyncExternalStore`.
 
 When attaching subscribers, we should aim for *liveness*: a listener should not 
-block the next one and notifying the listeners should yield control back to the 
-caller quickly. We can't enforce this in a general case, but we can protect 
-from one case, *reentrancy*: attempting to dispatch an action while notifying 
-listeners, i.e. within one of the listener callbacks.
+block the next one, and notification should return control to the caller 
+quickly. We cannot enforce this in general, but the runtime can at least 
+prevent reentrant dispatch. If syncDispatch is called while dispatch is in 
+progress, it returns a dispatchInProgress error without applying the action. 
 
 ### Effect execution
 
@@ -378,13 +379,20 @@ responsible for execution order, failure handling, and durability.
 
 #### TypeScript
 
-Assuming the reducer returns new object when state value changes:
+Assuming the reducer returns a new `State` object if the `state` value changes, 
+we can notify the state changing if and only if `Object.is` shows a new object 
+returned.
 
 ```typescript
 type Maybe<T> =
   | { readonly just: T }
   | { readonly nothing: null }
 
+/**
+ * Pure map of (state, action) -> (state?, effects) 
+ * The reducer must never throw. Invalid combinations of state and action input 
+ * must return a `nothing` Maybe value. 
+ */
 type Reducer<State, Action, Effect> =
   (state: State, action: Action) => {
     readonly value: Maybe<State>
@@ -476,17 +484,21 @@ type Runtime<State, Action> = {
  * Dispatch through the runtime rather than the wrapped store directly, or
  * notifications and effect execution can be bypassed.
  *
- * State snapshots, actions, and effects must be treated as immutable. For
- * object-valued state, a changed state must have a new reference; an unchanged
- * state should retain its reference. Object.is determines notification.
- *
- * `enqueueEffects` receives each batch synchronously and is responsible for 
- * ordering, execution, and failure handling.
+ * @param store - State snapshots, actions, and effects must be treated as 
+ *   immutable. For object-valued state, a changed state must have a new 
+ *   reference; an unchanged state should retain its reference. Object.is 
+ *   determines notification.
+ * @param enqueueEffects - Responsible for effect ordering, execution, and 
+ *   failures. Must return quickly and handle its own expected failures.
+ * @param onProgrammingError - Reports an unexpected synchronous exception 
+ *   escaping a listener or enqueueEffects. These callbacks should always 
+ *   handle their own errors, so calling this indicates a contract violation.
+ *   The runtime continues even if this reporter throws.
  */
 const createRuntime = <State, Action, Effect>(
   store: Store<State, Action, Effect>,
   enqueueEffects: (effects: readonly Effect[]) => void,
-  onError: (error: unknown) => void,
+  onProgrammingError: (error: unknown) => void,
 ): Runtime<State, Action> => {
   const subscriptions = new Set<{ readonly listener: () => void }>()
   let dispatching = false
@@ -500,25 +512,14 @@ const createRuntime = <State, Action, Effect>(
     }
   }
   
-  const reportError = (error: unknown): void => {
+  const reportUnexpectedError = (operation: () => void): void => {
     try {
-      onError(error)
-    } catch {
-      // A reporting failure must not interrupt the runtime.
-    }
-  }
-  
-  const notifyStateChange = (): void => {
-    // New subscriptions wait until the next notification.
-    for (const subscription of [...subscriptions]) {
-      if (!subscriptions.has(subscription)) {
-        continue
-      }
-      
+      operation()
+    } catch (error: unknown) {
       try {
-        subscription.listener()
-      } catch (error: unknown) {
-        reportError(error)
+        onProgrammingError(error)
+      } catch {
+        // A reporting failure must not interrupt the runtime.
       }
     }
   }
@@ -538,15 +539,17 @@ const createRuntime = <State, Action, Effect>(
       const previousState = store.getState()
       const output = store.apply(action)
       
-      // Rejected actions can produce effects too.
-      try {
-        enqueueEffects(output.effects)
-      } catch (error: unknown) {
-        reportError(error)
-      }
+      reportUnexpectedError(() => enqueueEffects(output.effects))
       
       if (!Object.is(previousState, store.getState())) {
-        notifyStateChange()
+        // New subscriptions wait until the next notification.
+        for (const subscription of [...subscriptions]) {
+          // Listener may unsubscribe another
+          if (!subscriptions.has(subscription)) {
+            continue
+          }
+          reportUnexpectedError(() => subscription.listener())
+        }
       }
       
       return {ok: true, value: output.result}
@@ -563,7 +566,184 @@ const createRuntime = <State, Action, Effect>(
 }
 ```
 
-If you want to add multithreading, then it's natural to put the runtime 
-and the work set-off by listeners in different threads; the runtime thread 
-becomes reserved for quick and pure computations, away from the long-running 
-stuff like UI or I/O.
+The state update happens before the effects are handed off. If `enqueueEffects`
+throws, the runtime reports the exception and continues, but some or all effects
+in the batch may be lost. The dispatch result still reports whether the reducer
+accepted or rejected the action; it does not guarantee that effects were
+enqueued or executed. Applications needing stronger guarantees must provide an
+appropriate persistence or recovery mechanism.
+
+#### PureScript
+
+With PureScript, we can check the value of state that the reducer returns 
+explicitly and notify if and only if the *value* has changed.
+
+```purescript
+import Prelude
+
+import Data.Array as Array
+import Data.Either (Either(..))
+import Data.Foldable (traverse_)
+import Data.Maybe (Maybe(..))
+import Effect (Effect)
+import Effect.Console (log)
+import Effect.Exception (Error, message, throwException, try)
+import Effect.Ref as Ref
+
+type Reducer state action effect =
+  state -> action ->
+    { value :: Maybe state
+    , effects :: Array effect
+    }
+
+data LoggedEffect action effect
+  = LogAction action
+  | AppEffect effect
+
+withActionLog
+  :: forall state action effect
+   . Reducer state action effect
+  -> Reducer state action (LoggedEffect action effect)
+withActionLog reducer state action =
+  let
+    output = reducer state action
+  in
+    { value: output.value
+    , effects: [ LogAction action ] <> map AppEffect output.effects
+    }
+
+data ApplyResult
+  = Accepted
+  | Rejected
+
+data DispatchError
+  = DispatchInProgress
+
+type Runtime state action =
+  { getState :: Effect state
+  , subscribeSyncStateChange :: Effect Unit -> Effect (Effect Unit)
+  , syncDispatch :: action -> Effect (Either DispatchError ApplyResult)
+  }
+
+type Subscription =
+  { active :: Ref.Ref Boolean
+  , listener :: Effect Unit
+  }
+
+-- The reducer is expected to be pure and non-throwing.
+--
+-- enqueueEffects should return quickly. It is responsible for effect
+-- execution, ordering, failures, and durability.
+--
+-- onProgrammingError reports unexpected exceptions from callbacks.
+createRuntime
+  :: forall state action effect
+   . Eq state
+  => state
+  -> Reducer state action effect
+  -> (Array effect -> Effect Unit)
+  -> (Error -> Effect Unit)
+  -> Effect (Runtime state action)
+createRuntime initialState reducer enqueueEffects onProgrammingError = do
+  stateRef <- Ref.new initialState
+  dispatchingRef <- Ref.new false
+  subscriptionsRef <- Ref.new ([] :: Array Subscription)
+
+  let
+    reportUnexpectedError operation = do
+      result <- try operation
+
+      case result of
+        Right _ ->
+          pure unit
+
+        Left error -> do
+          -- A reporting failure must not interrupt the runtime.
+          _ <- try (onProgrammingError error)
+          pure unit
+
+    subscribeSyncStateChange listener = do
+      active <- Ref.new true
+      let subscription = { active, listener }
+
+      Ref.modify_ (_ <> [ subscription ]) subscriptionsRef
+
+      -- Return an action that unsubscribes this listener.
+      pure do
+        Ref.write false active
+
+        -- Remove inactive subscriptions from the registry.
+        subscriptions <- Ref.read subscriptionsRef
+
+        marked <- traverse
+          ( \entry -> do
+              isActive <- Ref.read entry.active
+              pure { entry, isActive }
+          )
+          subscriptions
+
+        let
+          remaining = map _.entry (Array.filter _.isActive marked)
+
+        Ref.write remaining subscriptionsRef
+
+    notifyStateChange = do
+      -- Subscriptions added during notification wait until next time.
+      subscriptions <- Ref.read subscriptionsRef
+
+      traverse_
+        ( \subscription -> do
+            -- An earlier listener may have unsubscribed this listener.
+            active <- Ref.read subscription.active
+
+            when active $
+              reportUnexpectedError subscription.listener
+        )
+        subscriptions
+
+    syncDispatch action = do
+      dispatching <- Ref.read dispatchingRef
+
+      if dispatching then
+        pure (Left DispatchInProgress)
+      else do
+        Ref.write true dispatchingRef
+
+        attempted <- try do
+          previousState <- Ref.read stateRef
+          let output = reducer previousState action
+
+          result <- case output.value of
+            Nothing ->
+              pure Rejected
+
+            Just newState -> do
+              Ref.write newState stateRef
+              pure Accepted
+
+          -- Rejected actions may produce effects as well.
+          reportUnexpectedError (enqueueEffects output.effects)
+
+          currentState <- Ref.read stateRef
+
+          when (previousState /= currentState) do
+            notifyStateChange
+
+          pure result
+
+        -- Restore the guard even if an unexpected exception escaped.
+        Ref.write false dispatchingRef
+
+        case attempted of
+          Left error ->
+            throwException error
+
+          Right result ->
+            pure (Right result)
+
+  pure
+    { getState: Ref.read stateRef
+    , subscribeSyncStateChange
+    , syncDispatch
+    }
+```
