@@ -40,17 +40,17 @@ an *action* value. We can therefore model transitions as a function, sometimes
 called a *reducer*:
 
 $$
-\mathrm{Reducer} \colon S \times A \to S.
+\mathrm{Reducer} \colon \mathrm{State} \times A \to S.
 $$
 
 Not every action is viable for every state value though, e.g. trying to move a 
-character in a game while in the start menu. Rather than returning the same
-state value, we'll model invalid actions explicitly with a `Maybe`.
+character in a game while in the start menu. Rather than just returning the same
+state value, we'll model invalid actions explicitly with a `Maybe` type 
+operation.
 
 This makes a distinction between valid actions not changing state by 
 happenstance and an action being always invalid for that state value.
-
-Therefore, using angle brackets to denote operations on sets:
+Using angle brackets to denote operations on sets, this results in:
 
 $$
 \begin{aligned}
@@ -98,10 +98,11 @@ class CounterStore {
 
 Because the methods mutate the state directly, there's no need for a 
 `Maybe<number>` to be returned by the methods and state to be explicitly 
-replaced.
+replaced. It's shorter, but also hides the model it's based on within the 
+implementation.
 
 A more functional style has grown in popularity, with actions reified to 
-data types themselves. With generic types that encode success or failure:
+data types themselves.
 
 ```typescript
 type Maybe<T> =
@@ -119,7 +120,7 @@ type Store<State, Action> = {
 }
 ```
 
-You can apply like so:
+Applied to the counter:
 
 ```typescript
 type CounterAction =
@@ -285,7 +286,7 @@ This allows for various optimizations, such as memoization, where a triple
 `(input, function, output)` can be safely cached and the output reused. Also 
 for logging, it allows the ability to only save the initial state and sequence 
 of actions to be able to replay the whole run of state transitions, a 
-substantial perk.
+substantial perk easy to implement.
 
 In PureScript, pure computations are the default. An `Effect a` value describes 
 a computation that may perform effects and results in a value of type `a`. For 
