@@ -54,12 +54,10 @@ happenstance and an action being always invalid for that state value.
 Using angle brackets to denote operations on sets, this results in:
 
 $$
-\begin{aligned}
-\operatorname{Maybe}\langle T \rangle &:= T \sqcup \{\mathrm{Nothing}\}, \\
+\operatorname{Maybe}\langle T \rangle := T \sqcup \{\mathrm{Nothing}\}, \\
 \\
-\mathrm{Reducer} &\colon \mathrm{State} \times \mathrm{Action} \to \operatorname{Maybe}\langle 
+\mathrm{Reducer} \colon \mathrm{State} \times \mathrm{Action} \to \operatorname{Maybe}\langle 
 \mathrm{State} \rangle.
-\end{aligned}
 $$
 
 Note $$\{ \mathrm{Nothing} \}$$ is a set with a single element, not an empty set.
