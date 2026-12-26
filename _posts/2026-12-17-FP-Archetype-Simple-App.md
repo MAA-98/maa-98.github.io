@@ -8,18 +8,16 @@ math: true
 # WIP: The Archetype of a Simple App
 
 This article is an exposition of how apps with a single authoritative state can
-be modeled, and how that model can be implemented in TypeScript or PureScript 
-from scratch.
+be modeled, and how the model can be implemented within TypeScript or 
+PureScript code from scratch.
 
 *This is meant as a motivating article for Redux-style architectures and 
 functional languages.*
 
 ### Definitions
 
-We define *state* as a value that may change and that persist over the 
+We define *state* as a value that may change and that persists over the 
 lifetime of the application (outside setup and teardown).
-
-We define a *trivial app model* as one without a state. 
 
 We define a *simple app model* as one with a single state.
 
@@ -37,11 +35,12 @@ each other.
 
 ## Actions
 
-A transition of a state from one value to another is determined by an *action*.
-We can therefore model transitions as a function, sometimes called a *reducer*:
+We make the transition of a state from one value to another to be determined by 
+an *action* value. We can therefore model transitions as a function, sometimes 
+called a *reducer*:
 
 $$
-\mathrm{R} \colon S \times A \to S.
+\mathrm{Reducer} \colon S \times A \to S.
 $$
 
 Not every action is viable for every state value though, e.g. trying to move a 
@@ -184,7 +183,7 @@ reducer.
 PureScript has a dedicated `Maybe` type constructor, with data constructors 
 `Just` and `Nothing`.
 
-```haskell
+```purescript
 module Main where
 
 import Prelude
