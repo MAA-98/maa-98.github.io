@@ -57,7 +57,7 @@ $$
 \begin{aligned}
 \operatorname{Maybe}\langle T \rangle &:= T \sqcup \{\mathrm{Nothing}\}, \\
 \\
-R &\colon \mathrm{State} \times \mathrm{Action} \to \operatorname{Maybe}\langle 
+\mathrm{Reducer} &\colon \mathrm{State} \times \mathrm{Action} \to \operatorname{Maybe}\langle 
 \mathrm{State} \rangle.
 \end{aligned}
 $$
@@ -186,7 +186,7 @@ reducer.
 PureScript has a dedicated `Maybe` type constructor, with data constructors 
 `Just` and `Nothing`.
 
-```purescript
+```haskell
 module Main where
 
 import Prelude
@@ -312,7 +312,8 @@ also be emitted by the reducer, ensures more information can be modeled within
 the pure and easily testable function:
 
 $$
-R \colon S \times A \to \operatorname{Maybe}\langle S \rangle \times E^*.
+\mathrm{Reducer} \colon \mathrm{State} \times \mathrm{Action} \to \operatorname{Maybe}\langle
+\mathrm{State} \rangle \times E^*.
 $$
 
 where * is the [Kleene star 
@@ -580,7 +581,7 @@ appropriate persistence or recovery mechanism.
 With PureScript, we can check the value of state that the reducer returns 
 explicitly and notify if and only if the *value* has changed.
 
-```purescript
+```haskell
 import Prelude
 
 import Data.Array as Array
