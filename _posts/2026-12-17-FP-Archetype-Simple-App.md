@@ -40,7 +40,8 @@ an *action* value. We can therefore model transitions as a function, sometimes
 called a *reducer*:
 
 $$
-\mathrm{Reducer} \colon \mathrm{State} \times A \to S.
+\mathrm{Reducer} \colon \mathrm{State} \times \mathrm{Action} \to 
+\mathrm{State}.
 $$
 
 Not every action is viable for every state value though, e.g. trying to move a 
@@ -56,7 +57,8 @@ $$
 \begin{aligned}
 \operatorname{Maybe}\langle T \rangle &:= T \sqcup \{\mathrm{Nothing}\}, \\
 \\
-R &\colon S \times A \to \operatorname{Maybe}\langle S \rangle.
+R &\colon \mathrm{State} \times \mathrm{Action} \to \operatorname{Maybe}\langle 
+\mathrm{State} \rangle.
 \end{aligned}
 $$
 
