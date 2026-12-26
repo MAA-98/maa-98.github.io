@@ -313,7 +313,7 @@ the pure and easily testable function:
 
 $$
 \mathrm{Reducer} \colon \mathrm{State} \times \mathrm{Action} \to \operatorname{Maybe}\langle
-\mathrm{State} \rangle \times Effect^*.
+\mathrm{State} \rangle \times \mathrm{Effect}^*.
 $$
 
 where * is the [Kleene star 
