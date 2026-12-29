@@ -99,8 +99,7 @@ class CounterStore {
 
 Because the methods mutate the state directly, there's no need for a 
 `Maybe<number>` to be returned by the methods and state to be explicitly 
-replaced. It's shorter, but also hides the model it's based on within the 
-implementation.
+replaced. It's shorter, but also loses the logical model it's based on.
 
 A more functional style has grown in popularity, with actions reified to 
 data types themselves.
@@ -113,12 +112,11 @@ type Maybe<T> =
 type Reducer<State, Action> =
   (state: State, action: Action) => Maybe<State>
 
-type ApplyResult = 'accepted' | 'rejected'
+const fromMaybe = <T>(fallback: T, value: Maybe<T>): T =>
+  'just' in value ? value.just : fallback
 
-type Store<State, Action> = {
-  getState: () => State
-  apply: (action: Action) => ApplyResult
-}
+const describeResult = <T>(value: Maybe<T>): string =>
+  'just' in value ? 'accepted' : 'rejected'
 ```
 
 Applied to the counter:
@@ -144,37 +142,20 @@ const counterReducer: Reducer<number, CounterAction> = (state, action) => {
   }
 }
 
-const counterStore: Store<number, CounterAction> = (() => {
-  let state: number = 0
-  
-  return {
-    getState: (): number => {
-      return state
-    },
-    
-    apply: (action: CounterAction): ApplyResult => {
-      const result = counterReducer(state, action)
-      
-      if ('nothing' in result) {
-        return 'rejected'
-      }
-      
-      state = result.just
-      return 'accepted'
-    },
-  }
-})()
+const state0 = 0
+console.log('Initial:', state0)
 
-console.log('Initial:', counterStore.getState())
+const result1 = counterReducer(state0, { type: 'increment' })
+const state1 = fromMaybe(state0, result1)
+console.log('Increment', describeResult(result1), ':', state1)
 
-const result1 = counterStore.apply({ type: 'increment' })
-console.log('Increment', result1, ':', counterStore.getState())
+const result2 = counterReducer(state1, { type: 'decrement' })
+const state2 = fromMaybe(state1, result2)
+console.log('Decrement', describeResult(result2), ':', state2)
 
-const result2 = counterStore.apply({ type: 'decrement' })
-console.log('Decrement', result2, ':', counterStore.getState())
-
-const result3 = counterStore.apply({ type: 'decrement' })
-console.log('Decrement', result3, ':', counterStore.getState())
+const result3 = counterReducer(state2, { type: 'decrement' })
+const state3 = fromMaybe(state2, result3)
+console.log('Decrement', describeResult(result3), ':', state3)
 ```
 
 This allows more explicit testing of transitions, as input-output pairs for the 
@@ -183,17 +164,18 @@ reducer.
 #### PureScript
 
 PureScript has a dedicated `Maybe` type constructor, with data constructors 
-`Just` and `Nothing`.
+`Just` and `Nothing`. The given `fromMaybe` function returns the value inside a
+Just, or a default value when given Nothing. We modeled the TypeScript 
+function after it.
 
-```haskell
+```purescript
 module Main where
 
 import Prelude
 
-import Data.Maybe (Maybe(..))
+import Data.Maybe (Maybe(..), fromMaybe)
 import Effect (Effect)
 import Effect.Console (log)
-import Effect.Ref as Ref
 
 type CounterState =
   { count :: Int
@@ -221,67 +203,40 @@ reducer state action =
 
     Reset ->
       Just initialState
-
-data ApplyResult
-  = Accepted
-  | Rejected
   
-type CounterStore =
-  { getState :: Effect CounterState
-  , apply :: Action -> Effect ApplyResult
-  }
-  
-makeCounterStore :: Effect CounterStore
-makeCounterStore = do
-  stateRef <- Ref.new initialState
-
-  pure
-    { getState: Ref.read stateRef
-    , apply: \action -> do
-        state <- Ref.read stateRef
-        case reducer state action of
-          Just newState -> do
-            Ref.write newState stateRef
-            pure Accepted
-          Nothing -> pure Rejected
-    }
-
-describeResult :: ApplyResult -> String
+describeResult :: Maybe CounterState -> String
 describeResult result =
   case result of
-    Accepted -> "accepted"
-    Rejected -> "rejected"
+    Just _ -> "accepted"
+    Nothing -> "rejected"
     
-main :: Effect Unit
 main = do
-  store <- makeCounterStore
-
-  state0 <- store.getState
+  let state0 = initialState
   log ("Initial: " <> show state0.count)
 
-  result1 <- store.apply Increment
-  state1 <- store.getState
+  let
+    result1 = reducer state0 Increment
+    state1 = fromMaybe state0 result1
   log ("Increment " <> describeResult result1 <> ": " <> show state1.count)
 
-  result2 <- store.apply Decrement
-  state2 <- store.getState
+  let
+    result2 = reducer state1 Decrement
+    state2 = fromMaybe state1 result2
   log ("Decrement " <> describeResult result2 <> ": " <> show state2.count)
 
-  result3 <- store.apply Decrement
-  state3 <- store.getState
+  let
+    result3 = reducer state2 Decrement
+    state3 = fromMaybe state2 result3
   log ("Decrement " <> describeResult result3 <> ": " <> show state3.count)
 ```
 
-As shown, a 'store' is a mechanism the can provide the current state and can 
-apply actions to it.
-
 # Purity
 
-Calling the reducer to get the result does not affect the state itself, the 
-state change is isolated to an `apply` function. This isolation allows for 
-better control and cleaner logic. The reducer function is called *pure*, 
-because it always returns the same output for the same input, and it has no 
-effect on any other parts of the software; it is a [*pure computation*](https://en.wikipedia.org/w/index.php?title=Pure_function&oldid=1385842487).
+Calling the reducer does not modify the state itself. Instead, the caller uses 
+its result to choose the next state. This isolation allows for better control 
+and cleaner logic. The reducer function is called *pure*, because it always
+returns the same output for the same input, and it has no effect on any other 
+parts of the software; it is a [*pure computation*](https://en.wikipedia.org/w/index.php?title=Pure_function&oldid=1385842487).
 
 This allows for various optimizations, such as memoization, where a triple 
 `(input, function, output)` can be safely cached and the output reused. Also 
@@ -291,8 +246,8 @@ substantial perk easy to implement.
 
 In PureScript, pure computations are the default. An `Effect a` value describes 
 a computation that may perform effects and results in a value of type `a`. For 
-example, the store’s getState has type Effect CounterState because it reads a 
-mutable reference.
+example, log returns an `Effect Unit` because it describes a console output 
+operation.
 
 TypeScript does not have such a notion, although there is interest in 
 `ESLint` plugins that could check if parts of code are pure, like `ts-pure` and 
@@ -391,9 +346,9 @@ type Maybe<T> =
   | { readonly nothing: null }
 
 /**
- * Pure map of (state, action) -> (state?, effects) 
- * The reducer must never throw. Invalid combinations of state and action input 
- * must return a `nothing` Maybe value. 
+ * Pure map of (state, action) -> (state?, effects).
+ * The reducer must never throw. Invalid combinations of state and action
+ * must return a `nothing` value.
  */
 type Reducer<State, Action, Effect> =
   (state: State, action: Action) => {
@@ -427,47 +382,6 @@ const withActionLog = <State, Action, Effect>(
 
 type ApplyResult = 'accepted' | 'rejected'
 
-type Store<State, Action, Effect> = {
-  readonly getState: () => State
-  readonly apply: (action: Action) => {
-    readonly result: ApplyResult
-    readonly effects: readonly Effect[]
-  }
-}
-
-/**
- * The store owns the current state. Applying an action updates that state
- * when the reducer accepts it, and returns any effects in either case.
- */
-const createStore = <State, Action, Effect>(
-  initialState: State,
-  reducer: Reducer<State, Action, Effect>,
-): Store<State, Action, Effect> => {
-  let state = initialState
-
-  return {
-    getState: () => state,
-
-    apply: (action) => {
-      const output = reducer(state, action)
-
-      if ('nothing' in output.value) {
-        return {
-          result: 'rejected',
-          effects: output.effects,
-        }
-      }
-
-      state = output.value.just
-
-      return {
-        result: 'accepted',
-        effects: output.effects,
-      }
-    },
-  }
-}
-
 type Result<T, E> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly error: E }
@@ -483,28 +397,31 @@ type Runtime<State, Action> = {
 }
 
 /**
- * Dispatch through the runtime rather than the wrapped store directly, or
- * notifications and effect execution can be bypassed.
+ * The runtime owns the current state and applies actions using the reducer.
  *
- * @param store - State snapshots, actions, and effects must be treated as 
- *   immutable. For object-valued state, a changed state must have a new 
- *   reference; an unchanged state should retain its reference. Object.is 
- *   determines notification.
- * @param enqueueEffects - Responsible for effect ordering, execution, and 
+ * State snapshots, actions, and effects must be treated as immutable. For
+ * object-valued state, a changed state must have a new reference; an
+ * unchanged state should retain its reference. Object.is determines
+ * notification.
+ *
+ * @param enqueueEffects - Responsible for effect ordering, execution, and
  *   failures. Must return quickly and handle its own expected failures.
- * @param onProgrammingError - Reports an unexpected synchronous exception 
- *   escaping a listener or enqueueEffects. These callbacks should always 
+ * @param onProgrammingError - Reports an unexpected synchronous exception
+ *   escaping a listener or enqueueEffects. These callbacks should always
  *   handle their own errors, so calling this indicates a contract violation.
  *   The runtime continues even if this reporter throws.
  */
 const createRuntime = <State, Action, Effect>(
-  store: Store<State, Action, Effect>,
+  initialState: State,
+  reducer: Reducer<State, Action, Effect>,
   enqueueEffects: (effects: readonly Effect[]) => void,
   onProgrammingError: (error: unknown) => void,
 ): Runtime<State, Action> => {
-  const subscriptions = new Set<{ readonly listener: () => void }>()
+  let state = initialState
   let dispatching = false
-  
+
+  const subscriptions = new Set<{ readonly listener: () => void }>()
+
   const subscribeSyncStateChange = (listener: () => void): (() => void) => {
     const subscription = { listener }
     subscriptions.add(subscription)
@@ -513,7 +430,7 @@ const createRuntime = <State, Action, Effect>(
       subscriptions.delete(subscription)
     }
   }
-  
+
   const reportUnexpectedError = (operation: () => void): void => {
     try {
       operation()
@@ -530,38 +447,45 @@ const createRuntime = <State, Action, Effect>(
     if (dispatching) {
       return {
         ok: false,
-        error: {
-          type: 'dispatchInProgress',
-        },
+        error: { type: 'dispatchInProgress' },
       }
     }
-    
+
     dispatching = true
     try {
-      const previousState = store.getState()
-      const output = store.apply(action)
-      
+      const previousState = state
+      const output = reducer(previousState, action)
+
+      let result: ApplyResult
+      if ('just' in output.value) {
+        state = output.value.just
+        result = 'accepted'
+      } else {
+        result = 'rejected'
+      }
+
+      // Rejected actions may produce effects as well.
       reportUnexpectedError(() => enqueueEffects(output.effects))
-      
-      if (!Object.is(previousState, store.getState())) {
+
+      if (!Object.is(previousState, state)) {
         // New subscriptions wait until the next notification.
         for (const subscription of [...subscriptions]) {
-          // Listener may unsubscribe another
+          // An earlier listener may have unsubscribed this listener.
           if (!subscriptions.has(subscription)) {
             continue
           }
           reportUnexpectedError(() => subscription.listener())
         }
       }
-      
-      return {ok: true, value: output.result}
+
+      return { ok: true, value: result }
     } finally {
       dispatching = false
     }
   }
-  
+
   return {
-    getState: () => store.getState(),
+    getState: () => state,
     subscribeSyncStateChange,
     syncDispatch,
   }
