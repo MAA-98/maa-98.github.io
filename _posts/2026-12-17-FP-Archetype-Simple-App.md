@@ -308,7 +308,7 @@ If we have a 'recipe' of actions to be taken, i.e. a function altering the
 state by the reducer, it's most often assumed that the actions are taken in
 sequence with no interleaved actions from other sources, i.e. actions are 
 synchronous. So the store will expose synchronous dispatch of actions that 
-alter the state. Call it `synDispatch`.
+alter the state. Call it `syncDispatch`.
 
 ### Listeners
 
