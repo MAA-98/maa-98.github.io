@@ -168,7 +168,7 @@ PureScript has a dedicated `Maybe` type constructor, with data constructors
 Just, or a default value when given Nothing. We modeled the TypeScript 
 function after it.
 
-```purescript
+```haskell
 module Main where
 
 import Prelude
@@ -295,20 +295,20 @@ that models every state transition. You can build it up, separate concerns,
 etc., often being able to use tricks with less worry since it's just a pure 
 function.
 
-## Runtime
+## Store
 
 Okay, so we have this pure core, and now we need to implement its interaction 
-with the messy world outside through a *runtime*. To design a general runtime 
+with the messy world outside through a *store*. To design a general store 
 adequate for many uses, we'll need to support strong guarantees in the core 
-functionality, and optimized interactions added on as needed.
+functionality, and optimized ways of interaction with state added on as needed.
 
 ### Actions
 
-If we have a 'recipe' of actions to be taken, i.e. a function using the state, 
-it's most often assumed that the actions are taken in sequence with no 
-interleaved actions from other sources, i.e. actions are synchronous. So the
-runtime exposing the apply function, with some more descriptive name like 
-`syncDispatch` is fine.
+If we have a 'recipe' of actions to be taken, i.e. a function altering the 
+state by the reducer, it's most often assumed that the actions are taken in
+sequence with no interleaved actions from other sources, i.e. actions are 
+synchronous. So the store will expose synchronous dispatch of actions that 
+alter the state. Call it `synDispatch`.
 
 ### Listeners
 
@@ -320,14 +320,14 @@ and an immutable snapshot, for example React's `useSyncExternalStore`.
 
 When attaching subscribers, we should aim for *liveness*: a listener should not 
 block the next one, and notification should return control to the caller 
-quickly. We cannot enforce this in general, but the runtime can at least 
-prevent reentrant dispatch. If syncDispatch is called while dispatch is in 
-progress, it returns a dispatchInProgress error without applying the action. 
+quickly. We cannot enforce this in general, but the store can at least 
+prevent reentrant dispatch. If `syncDispatch` is called again while dispatch is 
+in progress, it returns a `dispatchInProgress` error without applying the action. 
 
 ### Effect execution
 
-Effects may have meaningful order, so the runtime hands each ordered batch to 
-an enqueueEffects function synchronously. The runtime does not prescribe how 
+Effects may have meaningful order, so the store hands each ordered batch to 
+an `enqueueEffects` function synchronously. The store does not prescribe how 
 those effects are executed: an application can choose an execution strategy 
 appropriate to its needs. The supplied function should return quickly and is 
 responsible for execution order, failure handling, and durability.
@@ -545,7 +545,7 @@ data ApplyResult
 data DispatchError
   = DispatchInProgress
 
-type Runtime state action =
+type Store state action =
   { getState :: Effect state
   , subscribeSyncStateChange :: Effect Unit -> Effect (Effect Unit)
   , syncDispatch :: action -> Effect (Either DispatchError ApplyResult)
@@ -562,15 +562,15 @@ type Subscription =
 -- execution, ordering, failures, and durability.
 --
 -- onProgrammingError reports unexpected exceptions from callbacks.
-createRuntime
+createStore
   :: forall state action effect
    . Eq state
   => state
   -> Reducer state action effect
   -> (Array effect -> Effect Unit)
   -> (Error -> Effect Unit)
-  -> Effect (Runtime state action)
-createRuntime initialState reducer enqueueEffects onProgrammingError = do
+  -> Effect (Store state action)
+createStore initialState reducer enqueueEffects onProgrammingError = do
   stateRef <- Ref.new initialState
   dispatchingRef <- Ref.new false
   subscriptionsRef <- Ref.new ([] :: Array Subscription)
@@ -637,25 +637,33 @@ createRuntime initialState reducer enqueueEffects onProgrammingError = do
 
         attempted <- try do
           previousState <- Ref.read stateRef
-          let output = reducer previousState action
 
-          result <- case output.value of
-            Nothing ->
-              pure Rejected
+          -- Evaluate the reducer inside Effect so try can catch a throw.
+          reducerResult <- try
+            (map (\_ -> reducer previousState action) (pure unit))
 
-            Just newState -> do
-              Ref.write newState stateRef
-              pure Accepted
+          case reducerResult of
+            Left error -> do
+              reportError error
+              pure (Left ReducerUnexpectedThrow)
 
-          -- Rejected actions may produce effects as well.
-          reportUnexpectedError (enqueueEffects output.effects)
+            Right output -> do
+              result <- case output.value of
+                Nothing ->
+                  pure Rejected
 
-          currentState <- Ref.read stateRef
+                Just newState -> do
+                  Ref.write newState stateRef
 
-          when (previousState /= currentState) do
-            notifyStateChange
+                  when (previousState /= newState) do
+                    notifyStateChange
 
-          pure result
+                  pure Accepted
+
+              -- Rejected actions may produce effects as well.
+              reportUnexpectedError (enqueueEffects output.effects)
+
+              pure (Right result)
 
         -- Restore the guard even if an unexpected exception escaped.
         Ref.write false dispatchingRef
@@ -665,7 +673,7 @@ createRuntime initialState reducer enqueueEffects onProgrammingError = do
             throwException error
 
           Right result ->
-            pure (Right result)
+            pure result
 
   pure
     { getState: Ref.read stateRef
