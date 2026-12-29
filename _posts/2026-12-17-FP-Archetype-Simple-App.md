@@ -390,14 +390,14 @@ type DispatchError = {
   readonly type: 'dispatchInProgress'
 }
 
-type Runtime<State, Action> = {
+type Store<State, Action> = {
   readonly getState: () => State
   readonly subscribeSyncStateChange: (listener: () => void) => () => void
   readonly syncDispatch: (action: Action) => Result<ApplyResult, DispatchError>
 }
 
 /**
- * The runtime owns the current state and applies actions using the reducer.
+ * The store owns the current state and applies actions using the reducer.
  *
  * State snapshots, actions, and effects must be treated as immutable. For
  * object-valued state, a changed state must have a new reference; an
@@ -409,14 +409,14 @@ type Runtime<State, Action> = {
  * @param onProgrammingError - Reports an unexpected synchronous exception
  *   escaping a listener or enqueueEffects. These callbacks should always
  *   handle their own errors, so calling this indicates a contract violation.
- *   The runtime continues even if this reporter throws.
+ *   The store continues even if this reporter throws.
  */
-const createRuntime = <State, Action, Effect>(
+const createStore = <State, Action, Effect>(
   initialState: State,
   reducer: Reducer<State, Action, Effect>,
   enqueueEffects: (effects: readonly Effect[]) => void,
   onProgrammingError: (error: unknown) => void,
-): Runtime<State, Action> => {
+): Store<State, Action> => {
   let state = initialState
   let dispatching = false
 
@@ -438,7 +438,7 @@ const createRuntime = <State, Action, Effect>(
       try {
         onProgrammingError(error)
       } catch {
-        // A reporting failure must not interrupt the runtime.
+        // A reporting failure must not interrupt the store.
       }
     }
   }
@@ -493,7 +493,7 @@ const createRuntime = <State, Action, Effect>(
 ```
 
 The state update happens before the effects are handed off. If `enqueueEffects`
-throws, the runtime reports the exception and continues, but some or all effects
+throws, the store reports the exception and continues, but some or all effects
 in the batch may be lost. The dispatch result still reports whether the reducer
 accepted or rejected the action; it does not guarantee that effects were
 enqueued or executed. Applications needing stronger guarantees must provide an
